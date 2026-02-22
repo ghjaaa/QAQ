@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>全屏模糊背景切换页面</title>
+    <style>
+        /* 全局样式重置 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        /* 页面基础样式 - 确保全屏 */
+        html, body {
+            height: 100%;
+            overflow: hidden;
+            font-family: "Microsoft Yahei", sans-serif;
+        }
+
+        /* 背景容器 - 全屏且高斯模糊 */
+        .background-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: -1; /* 放在最底层 */
+        }
+
+        /* 背景图片样式 - 全屏+高斯模糊（降低到3px，30%模糊程度） */
+        .bg-image {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-size: cover;
+            background-position: center;
+            filter: blur(3px); /* 高斯模糊效果降低到30%（原15px→3px） */
+            -webkit-filter: blur(3px); /* 兼容webkit内核浏览器 */
+            opacity: 0;
+            transition: opacity 1s ease; /* 切换过渡动画 */
+        }
+
+        /* 激活的背景图显示 */
+        .bg-image.active {
+            opacity: 1;
+        }
+
+        /* 切换按钮样式 */
+        .switch-buttons {
+            position: fixed;
+            bottom: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 20px;
+            z-index: 10;
+        }
+
+        .switch-btn {
+            padding: 10px 20px;
+            background: rgba(255, 255, 255, 0.3);
+            border: none;
+            border-radius: 20px;
+            color: white;
+            cursor: pointer;
+            backdrop-filter: blur(5px);
+            transition: background 0.3s;
+        }
+
+        .switch-btn:hover {
+            background: rgba(255, 255, 255, 0.5);
+        }
+
+        /* 进入提示弹窗样式 */
+        .welcome-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+
+        .modal-content {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 40px 60px;
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            text-align: center;
+        }
+
+        /* 渐变字体样式 */
+        .gradient-text {
+            font-size: clamp(24px, 5vw, 48px); /* 响应式字体大小 */
+            background: linear-gradient(90deg, #ff7e5f, #feb47b, #86a8e7, #91eae4);
+            background-size: 400% 400%;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: gradientMove 8s ease infinite;
+            margin-bottom: 20px;
+        }
+
+        /* 渐变动画 - 修改为绿、橙、蓝渐变 */
+        @keyframes gradientMove {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* 调整时间渐变动画 - 改为1.5秒，节奏更自然 */
+        @keyframes fastGradientMove {
+            0% { background-position: 0% 50%; }
+            16.67% { background-position: 16.67% 50%; }
+            33.33% { background-position: 33.33% 50%; }
+            50% { background-position: 50% 50%; }
+            66.67% { background-position: 66.67% 50%; }
+            83.33% { background-position: 83.33% 50%; }
+            100% { background-position: 100% 50%; }
+        }
+
+        .time-text {
+            font-size: clamp(18px, 3vw, 32px);
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        /* 时间渐变样式 - 1.5秒动画，更自然 */
+        .time-gradient {
+            background: linear-gradient(90deg, #FF0000, #FFFF00, #0000FF, #008000, #00FFFF, #0000FF, #800080);
+            background-size: 700% 700%; /* 7种颜色对应700%宽度 */
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: fastGradientMove 1.5s ease infinite; /* 修改为1.5秒 */
+        }
+
+        .close-btn {
+            padding: 10px 30px;
+            background: linear-gradient(90deg, #ff7e5f, #feb47b);
+            border: none;
+            border-radius: 20px;
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            transition: transform 0.3s;
+        }
+
+        .close-btn:hover {
+            transform: scale(1.05);
+        }
+
+        /* 新增：左上角时间显示 */
+        .top-left-time {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            font-size: clamp(16px, 2vw, 24px);
+            color: white;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 10px 20px;
+            border-radius: 15px;
+            backdrop-filter: blur(5px);
+            z-index: 10;
+        }
+
+        /* 新增：右下角音乐控制区域 - 包含播放/暂停和切换按钮 */
+        .music-controls {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 10;
+        }
+
+        /* 音乐播放/暂停按钮 */
+        .music-control {
+            width: 40px; /* 缩小：原60px → 40px */
+            height: 40px; /* 缩小：原60px → 40px */
+            border-radius: 50%;
+            background: transparent; /* 全透明背景 */
+            backdrop-filter: blur(5px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            border: none;
+            color: white;
+            font-size: 18px; /* 缩小字体：原24px → 18px */
+            transition: all 0.3s ease;
+        }
+
+        .music-control:hover {
+            background: rgba(255, 255, 255, 0.2); /* 悬浮时轻微透明 */
+            transform: scale(1.1);
+        }
+
+        /* 音乐切换按钮 */
+        .music-switch {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: transparent;
+            backdrop-filter: blur(5px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            border: none;
+            color: white;
+            font-size: 18px;
+            transition: all 0.3s ease;
+        }
+
+        .music-switch:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: scale(1.1);
+        }
+
+        /* 新增：左下角鲁迅名言样式 */
+        .luxun-quote {
+            position: fixed;
+            bottom: 50px;
+            left: 50px;
+            font-size: clamp(14px, 2vw, 20px);
+            color: white;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 15px 25px;
+            border-radius: 15px;
+            backdrop-filter: blur(5px);
+            z-index: 10;
+            line-height: 1.6;
+            max-width: 300px;
+            cursor: pointer; /* 添加鼠标指针样式 */
+            transition: all 0.3s ease; /* 过渡效果 */
+        }
+
+        /* 名言区域悬浮效果 */
+        .luxun-quote:hover {
+            background: rgba(0, 0, 0, 0.3);
+            transform: scale(1.02);
+        }
+
+        /* 适配手机端按钮大小 */
+        @media (max-width: 768px) {
+            .switch-buttons {
+                flex-direction: column;
+                gap: 10px;
+            }
+            .modal-content {
+                padding: 20px 30px;
+            }
+            .music-control, .music-switch {
+                width: 35px; /* 手机端进一步缩小 */
+                height: 35px;
+                font-size: 16px;
+            }
+            .top-left-time {
+                padding: 8px 15px;
+                font-size: 14px;
+            }
+            .luxun-quote {
+                bottom: 20px;
+                left: 20px;
+                padding: 10px 15px;
+                font-size: 12px;
+                max-width: 200px;
+            }
+            .music-controls {
+                gap: 8px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- 进入网站提示弹窗 -->
+    <div class="welcome-modal" id="welcomeModal">
+        <div class="modal-content">
+            <h1 class="gradient-text">欢迎访问本站</h1>
+            <div class="time-text" id="currentTime"></div>
+            <button class="close-btn" onclick="closeModal()">关闭</button>
+        </div>
+    </div>
+
+    <!-- 背景图片容器 -->
+    <div class="background-container">
+        <!-- 三张背景图 - 你可以替换为自己的图片链接 -->
+        <div class="bg-image active" style="background-image: url('https://picsum.photos/id/1005/1920/1080');"></div>
+        <div class="bg-image" style="background-image: url('https://picsum.photos/id/1015/1920/1080');"></div>
+        <div class="bg-image" style="background-image: url('https://picsum.photos/id/1039/1920/1080');"></div>
+    </div>
+
+    <!-- 新增：左上角时间显示 -->
+    <div class="top-left-time" id="topLeftTime"></div>
+
+    <!-- 背景切换按钮 -->
+    <div class="switch-buttons">
+        <button class="switch-btn" onclick="changeBackground(0)">背景1</button>
+        <button class="switch-btn" onclick="changeBackground(1)">背景2</button>
+        <button class="switch-btn" onclick="changeBackground(2)">背景3</button>
+    </div>
+
+    <!-- 新增：左下角鲁迅名言（可点击切换） -->
+    <div class="luxun-quote" id="quoteBox" onclick="toggleQuote()">
+        真的猛士，敢于直面惨淡的人生，<br>敢于正视淋漓的鲜血。——鲁迅
+    </div>
+
+    <!-- 新增：右下角音乐控制区域 -->
+    <div class="music-controls">
+        <button class="music-control" id="musicControl" onclick="toggleMusic()">🎵</button>
+        <button class="music-switch" id="musicSwitch" onclick="switchMusic()">🔄</button>
+    </div>
+
+    <!-- 背景音乐 - 多个音频源 -->
+    <audio id="backgroundMusic" loop>
+        <source id="musicSource" src="https://lf26-music-east.douyinstatic.com/obj/ies-music-hj/7569557069053856549.mp3" type="audio/mpeg">
+        您的浏览器不支持音频播放
+    </audio>
+
+    <script>
+        // 名言列表（鲁迅原句 + 青少年相关内容）
+        const quoteList = [
+            "真的猛士，敢于直面惨淡的人生，<br>敢于正视淋漓的鲜血。——鲁迅",
+            "青年兴则国家兴，青年强则国家强。<br>新时代的中国青年要以实现中华民族伟大复兴为己任，增强做中国人的志气、骨气、底气，不负时代，不负韶华，不负党和人民的殷切期望！",
+            "少年智则国智，少年富则国富；<br>少年强则国强，少年独立则国独立；<br>少年自由则国自由，少年进步则国进步。——梁启超"
+        ];
+        let currentQuoteIndex = 0;
+
+        // 切换名言内容
+        function toggleQuote() {
+            currentQuoteIndex = (currentQuoteIndex + 1) % quoteList.length;
+            document.getElementById('quoteBox').innerHTML = quoteList[currentQuoteIndex];
+        }
+
+        // 音乐列表（原有2个 + 新增10个）
+        const musicList = [
+            "https://lf26-music-east.douyinstatic.com/obj/ies-music-hj/7569557069053856549.mp3",
+            "https://music.163.com/song/media/outer/url?id=1426649237.mp3",
+            "https://music.163.com/song/media/outer/url?id=3343130185.mp3",
+            "https://music.163.com/song/media/outer/url?id=2720589971.mp3",
+            "https://music.163.com/song/media/outer/url?id=1372188635.mp3",
+            "https://music.163.com/song/media/outer/url?id=1393412185.mp3",
+            "https://music.163.com/song/media/outer/url?id=1984303443.mp3",
+            "https://music.163.com/song/media/outer/url?id=2694952046.mp3",
+            "https://music.163.com/song/media/outer/url?id=3343201773.mp3",
+            "https://music.163.com/song/media/outer/url?id=1891431677.mp3",
+            "https://music.163.com/song/media/outer/url?id=2734939313.mp3",
+            "https://music.163.com/song/media/outer/url?id=29009655.mp3"
+        ];
+        let currentMusicIndex = 0;
+
+        // 1. 初始化背景音乐
+        const audio = document.getElementById('backgroundMusic');
+        const musicControl = document.getElementById('musicControl');
+        const musicSource = document.getElementById('musicSource');
+        audio.volume = 0.2; // 设置音量为20%
+        let isMusicPlaying = false;
+
+        // 处理浏览器自动播放策略（部分浏览器需要用户交互才能播放音频）
+        document.addEventListener('click', function() {
+            if (audio.paused && !isMusicPlaying) {
+                audio.play().then(() => {
+                    isMusicPlaying = true;
+                    musicControl.textContent = "🔇";
+                }).catch(err => console.log('音频播放失败:', err));
+            }
+        }, { once: true });
+
+        // 切换音乐播放/暂停
+        function toggleMusic() {
+            if (audio.paused) {
+                audio.play().then(() => {
+                    isMusicPlaying = true;
+                    musicControl.textContent = "🔇";
+                }).catch(err => console.log('播放失败:', err));
+            } else {
+                audio.pause();
+                isMusicPlaying = false;
+                musicControl.textContent = "🎵";
+            }
+        }
+
+        // 切换音乐曲目
+        function switchMusic() {
+            // 切换到下一首
+            currentMusicIndex = (currentMusicIndex + 1) % musicList.length;
+            // 更新音频源
+            musicSource.src = musicList[currentMusicIndex];
+            // 重新加载并播放
+            audio.load();
+            if (isMusicPlaying) {
+                audio.play().then(() => {
+                    musicControl.textContent = "🔇";
+                }).catch(err => console.log('切换音乐播放失败:', err));
+            }
+        }
+
+        // 2. 背景切换功能
+        function changeBackground(index) {
+            const bgImages = document.querySelectorAll('.bg-image');
+            // 移除所有active类
+            bgImages.forEach(img => img.classList.remove('active'));
+            // 给选中的背景添加active类
+            bgImages[index].classList.add('active');
+        }
+
+        // 3. 时间更新功能（同时更新弹窗和左上角时间）- 每0.25秒更新
+        function updateTime() {
+            const now = new Date();
+            // 分别获取日期和时间部分
+            const dateStr = now.toLocaleString('zh-CN', {
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour12: false
+            }).split(' ')[0]; // 提取日期部分
+            
+            const timeStr = now.toLocaleString('zh-CN', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                millisecond: '3-digit', // 显示毫秒，更明显的变化
+                hour12: false
+            }); // 提取时间部分
+
+            // 核心修改：年月日也添加time-gradient样式
+            const fullTimeStr = `<span class="time-gradient">${dateStr} ${timeStr}</span>`;
+            
+            document.getElementById('currentTime').innerHTML = fullTimeStr;
+            document.getElementById('topLeftTime').innerHTML = fullTimeStr;
+        }
+
+        // 初始化时间并每0.25秒更新（250毫秒）
+        updateTime();
+        setInterval(updateTime, 250);
+
+        // 4. 关闭欢迎弹窗
+        function closeModal() {
+            document.getElementById('welcomeModal').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
